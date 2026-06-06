@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Packing OEE & AI Predictive Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #0f172a;
+            --accent: #2563eb;
+            --accent-hover: #1d4ed8;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --background: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--background);
+            margin: 0;
+            padding: 20px;
+            color: var(--text);
+        }
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        .header h2 { margin: 0; color: var(--primary); font-size: 26px; font-weight: 800; }
+        .main-grid {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 25px;
+        }
+        .card {
+            background: var(--card-bg);
+            border: 1px solid #e2e8f0;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            margin-bottom: 20px;
+        }
+        .sidebar { background: #f1f5f9; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 13px; color: #475569; }
+        input, select, textarea {
+            width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 13px;
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        
+        .line-wt-grid {
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; background: #fff; padding: 10px; border-radius: 6px; border: 1px solid #cbd5e1;
+        }
+        .line-wt-group { display: flex; align-items: center; gap: 5px; }
+        .line-wt-group label { margin: 0; min-width: 45px; font-weight: bold; }
+        .line-wt-group input { padding: 5px; text-align: center; }
+
+        .btn {
+            width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 5px;
+        }
+        .btn-accent { background: var(--accent); color: white; }
+        .btn-accent:hover { background: var(--accent-hover); }
+        .btn-warning { background: var(--warning); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-danger { background: #fee2e2; color: var(--danger); font-size: 11px; padding: 4px 8px; width: auto; }
+        .btn-danger:hover { background: var(--danger); color: white; }
+        .btn-edit { background: #e0f2fe; color: #0369a1; font-size: 11px; padding: 4px 8px; width: auto; margin-right: 2px; border-radius: 4px; border: none; font-weight: bold; cursor: pointer;}
+        .btn-edit:hover { background: #0369a1; color: white; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px; }
+        .kpi-card { padding: 15px; text-align: center; border-radius: 10px; border: 1px solid #e2e8f0; }
+        .kpi-1 { background: #fffbeb; border-color: #fef3c7; } 
+        .kpi-2 { background: #ecfdf5; border-color: #d1fae5; } 
+        .kpi-3 { background: #eff6ff; border-color: #dbeafe; } 
+        .kpi-4 { background: #f8fafc; border-color: #e2e8f0; } 
+        .kpi-value { font-size: 22px; font-weight: 700; color: #0f172a; }
+        .kpi-label { font-size: 11px; color: #64748b; margin-top: 4px; font-weight: 600; }
+
+        /* Advanced Filter Bar Layout */
+        .filter-bar {
+            background: #f1f5f9; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 15px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+        }
+        .filter-box { width: auto; min-width: 120px; padding: 6px; }
+        .filter-date-group { display: flex; align-items: center; gap: 5px; font-size: 13px; color: #475569; font-weight: 600; }
+        .filter-date-group input { width: 130px; padding: 5px; }
+
+        .table-wrapper { max-height: 350px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+        th { background: #0f172a; color: white; padding: 10px; position: sticky; top: 0; z-index: 10; }
+        td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
+        tr:nth-child(even) { background: #f8fafc; }
+        
+        .badge { padding: 3px 6px; border-radius: 4px; font-weight: 700; font-size: 11px; }
+        .badge-line { background: #fee2e2; color: #991b1b; }
+        .badge-shift { background: #f3e8ff; color: #6b21a8; }
+
+        .predictive-box { background: #fffbeb; border-left: 5px solid var(--warning); padding: 15px; border-radius: 6px; margin-bottom: 20px; }
+        .job-item { background: #ffffff; border: 1px solid #fef3c7; padding: 12px; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.02); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>🏭 Enterprise Packing OEE & AI Predictive Maintenance Dashboard</h2>
+    </div>
+    
+    <div class="main-grid">
+        <div class="card sidebar">
+            <h3 style="margin-top:0; color: var(--primary); font-size:15px; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px;" id="formTitle">📋 နေ့စဉ် ဒေတာသွင်းရန်</h3>
+            <input type="hidden" id="editId" value=""> 
+            
+            <div class="form-group">
+                <label for="date">ရက်စွဲ (Date)</label>
+                <input type="date" id="date">
+            </div>
+            <div class="form-group">
+                <label for="shift">ဆိုင်း (Shift)</label>
+                <select id="shift">
+                    <option value="Shift A">Shift A</option>
+                    <option value="Shift B">Shift B</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>⏱️ Line အလိုက် Working Time (Minutes) ရိုက်ထည့်ရန်</label>
+                <div class="line-wt-grid">
+                    <div class="line-wt-group"><label>Line 3:</label><input type="number" id="wt_3" value="480"></div>
+                    <div class="line-wt-group"><label>Line 4:</label><input type="number" id="wt_4" value="480"></div>
+                    <div class="line-wt-group"><label>Line 5:</label><input type="number" id="wt_5" value="480"></div>
+                    <div class="line-wt-group"><label>Line 6:</label><input type="number" id="wt_6" value="480"></div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="productType">Product အမျိုးအစား</label>
+                <input type="text" id="productType" value="Yum Yum Noodle">
+            </div>
+            <div class="form-group">
+                <label for="rawText">📝 Raw Telegram/Viber DT Text</label>
+                <textarea id="rawText" rows="8" placeholder="L6A packer cvမလည်၍ပြုပြင်=20min(40627)&#10;L5A Multi Chain ကျခြင်းပြုင်=45(40644)"></textarea>
+            </div>
+            
+            <button class="btn btn-accent" onclick="saveData()" id="saveBtn">💾 ဒေတာသိမ်းဆည်းမည်</button>
+            <button class="btn btn-warning" onclick="generatePredictiveJobsFromHistory()">⚡ History အခြေခံ Predictive Job ထုတ်မည်</button>
+            <button class="btn btn-success" onclick="downloadCSV()">📥 Database အားလုံး Excel ထုတ်ရန်</button>
+        </div>
+
+        <div class="main-content">
+            <div class="kpi-grid">
+                <div class="kpi-card kpi-1"><div class="kpi-value" id="kpiTotalDt">0 Min</div><div class="kpi-label">TOTAL DOWNTIME</div></div>
+                <div class="kpi-card kpi-3"><div class="kpi-value" id="kpiTotalWork">0 Min</div><div class="kpi-label">PLANNED WORK TIME</div></div>
+                <div class="kpi-card kpi-2"><div class="kpi-value" id="kpiAvailability">100%</div><div class="kpi-label">OEE AVAILABILITY RATE</div></div>
+                <div class="kpi-card kpi-4"><div class="kpi-value" id="kpiRows">0</div><div class="kpi-label">TOTAL LOGGED JOBS</div></div>
+            </div>
+
+            <div class="filter-bar" style="background: #e2e8f0;">
+                <strong style="font-size: 13px; color: #0f172a;">📊 Graph Filter:</strong>
+                <select id="graphLineFilter" class="filter-box" onchange="updatePerformanceGraph()">
+                    <option value="All">All Lines Combined</option>
+                    <option value="3">Line 3 Trend Only</option>
+                    <option value="4">Line 4 Trend Only</option>
+                    <option value="5">Line 5 Trend Only</option>
+                    <option value="6">Line 6 Trend Only</option>
+                </select>
+                <span style="font-size: 11px; color: #475569;">*ဂရပ်ပေါ်တွင် Line တစ်ခုချင်းစီ ခွဲခြားကြည့်ရှုနိုင်ပါသည်</span>
+            </div>
+
+            <div class="card" style="min-height: 320px;">
+                <div style="height: 280px; position: relative;"><canvas id="performanceChart"></canvas></div>
+            </div>
+
+            <div class="predictive-box" id="predictiveSection" style="display: none;">
+                <div style="font-weight: bold; color: #b45309; margin-bottom: 10px; font-size:14px;">📊 Data History အခြေခံ၍ AI မှ ကြိုတင်ကာကွယ်ရန် တွက်ချက်ပေးမှုများ (Predictive Jobs)</div>
+                <div id="predictiveJobsList"></div>
+            </div>
+
+            <div class="filter-bar">
+                <strong style="font-size: 13px; color: #475569;">🔍 Table Filter:</strong>
+                
+                <select id="filterLine" class="filter-box" onchange="renderTableAndKPI()"><option value="All">All Lines</option><option value="3">Line 3</option><option value="4">Line 4</option><option value="5">Line 5</option><option value="6">Line 6</option></select>
+                <select id="filterShift" class="filter-box" onchange="renderTableAndKPI()"><option value="All">All Shifts</option><option value="Shift A">Shift A</option><option value="Shift B">Shift B</option></select>
+                
+                <div class="filter-date-group">
+                    <span>From:</span>
+                    <input type="date" id="filterFromDate" onchange="renderTableAndKPI()">
+                </div>
+                <div class="filter-date-group">
+                    <span>To:</span>
+                    <input type="date" id="filterToDate" onchange="renderTableAndKPI()">
+                </div>
+
+                <input type="text" id="filterSearch" class="filter-box" style="flex-grow:1;" placeholder="ပြုပြင်မှု သို့မဟုတ် Job Code ဖြင့် ရှာရန်..." onkeyup="renderTableAndKPI()">
+                <button class="btn btn-danger" onclick="clearDatabase()" style="margin:0; width: auto; padding: 6px 12px;">Clear DB</button>
+            </div>
+
+            <div class="card">
+                <h3 style="margin-top:0; font-size:14px; color: var(--primary);">📋 စက်ရုံ Master Database မှတ်တမ်းဇယား</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Date</th><th>Shift</th><th>Product</th><th>Line</th><th>Branch</th><th>Job Details</th><th>DT (Min)</th><th>Work Time (Min)</th><th>Job Code</th><th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('date').valueAsDate = new Date();
+    let globalDatabase = JSON.parse(localStorage.getItem('packing_dt_db_v3')) || [];
+    let performanceChartInstance = null;
+
+    window.onload = function() { renderTableAndKPI(); };
+
+    function saveData() {
+        const rawText = document.getElementById('rawText').value.trim();
+        if (!rawText) { alert("⚠️ ကျေးဇူးပြု၍ Raw စာသားအရင်ထည့်ပေးပါ။"); return; }
+
+        const date = document.getElementById('date').value;
+        const shift = document.getElementById('shift').value;
+        const productType = document.getElementById('productType').value;
+        const editId = document.getElementById('editId').value;
+
+        const lineWorkingTimes = {
+            "3": parseFloat(document.getElementById('wt_3').value) || 480,
+            "4": parseFloat(document.getElementById('wt_4').value) || 480,
+            "5": parseFloat(document.getElementById('wt_5').value) || 480,
+            "6": parseFloat(document.getElementById('wt_6').value) || 480
+        };
+
+        if (!editId) {
+            globalDatabase = globalDatabase.filter(r => !(r.date === date && r.shift === shift));
+        } else {
+            globalDatabase = globalDatabase.filter(r => r.id !== editId);
+        }
+
+        const lines = rawText.split('\n');
+        let valid = false;
+
+        lines.forEach(lineStr => {
+            lineStr = lineStr.trim();
+            if (!lineStr || !lineStr.includes('=')) return;
+            if (/^L\d+=\d+$/.test(lineStr.replace(/\s+/g, ''))) return; 
+
+            try {
+                const parts = lineStr.split('=');
+                const leftPart = parts[0].trim();
+                const rightPart = parts[1].trim();
+
+                const lineMatch = leftPart.match(/^L(\d+)([A-Z]?)/);
+                let mainLine = "Unknown"; let branchLine = "-";
+                if (lineMatch) { mainLine = lineMatch[1]; branchLine = lineMatch[2] || "-"; }
+
+                let issue = leftPart.replace(lineMatch ? lineMatch[0] : "", "").trim();
+                issue = issue.replace(/ပြုင်/g, "ပြုပြင်").replace(/ပွင့်/g, "ပွင့်");
+
+                const minMatch = rightPart.match(/^(\d+)/);
+                const duration = minMatch ? parseInt(minMatch[1]) : 0;
+                const jobCode = rightPart.match(/\((\d+)\)/) ? rightPart.match(/\((\d+)\)/)[1] : "-";
+
+                const specificWorkTime = lineWorkingTimes[mainLine] || 480;
+
+                globalDatabase.push({
+                    id: editId ? editId : (Date.now() + Math.random().toString(36).substr(2, 5)), 
+                    date, shift, workingTime: specificWorkTime, productType, mainLine, branchLine, issue, duration, jobCode,
+                    allLineWTs: lineWorkingTimes 
+                });
+                valid = true;
+            } catch (e) { console.error(e); }
+        });
+
+        if (!valid) { alert("❌ စာသားပုံစံ မှားယွင်းနေပါသည်။"); return; }
+        
+        localStorage.setItem('packing_dt_db_v3', JSON.stringify(globalDatabase));
+        resetForm();
+        renderTableAndKPI();
+        alert("✅ ဒေတာများကို စနစ်ထဲသို့ အောင်မြင်စွာ သိမ်းဆည်းပြီးပါပြီ။");
+    }
+
+    function editRow(id) {
+        const target = globalDatabase.find(r => r.id === id);
+        if (!target) return;
+
+        document.getElementById('editId').value = target.id;
+        document.getElementById('date').value = target.date;
+        document.getElementById('shift').value = target.shift;
+        document.getElementById('productType').value = target.productType;
+
+        if (target.allLineWTs) {
+            document.getElementById('wt_3').value = target.allLineWTs["3"] || 480;
+            document.getElementById('wt_4').value = target.allLineWTs["4"] || 480;
+            document.getElementById('wt_5').value = target.allLineWTs["5"] || 480;
+            document.getElementById('wt_6').value = target.allLineWTs["6"] || 480;
+        } else {
+            document.getElementById('wt_' + target.mainLine).value = target.workingTime;
+        }
+
+        const relatedRecords = globalDatabase.filter(r => r.date === target.date && r.shift === target.shift);
+        let reconstructedText = "";
+        relatedRecords.forEach(r => {
+            reconstructedText += `L${r.mainLine}${r.branchLine === '-' ? '' : r.branchLine}${r.issue}=${r.duration}min(${r.jobCode})\n`;
+        });
+
+        document.getElementById('rawText').value = reconstructedText;
+        document.getElementById('formTitle').innerText = "📝 ပြန်လည်ပြင်ဆင်ရန် (Editing Mode)";
+        document.getElementById('saveBtn').innerText = "Update ပြုလုပ်မည်";
+        document.getElementById('formTitle').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function resetForm() {
+        document.getElementById('editId').value = "";
+        document.getElementById('rawText').value = "";
+        document.getElementById('formTitle').innerText = "📋 နေ့စဉ် ဒေတာသွင်းရန်";
+        document.getElementById('saveBtn').innerText = "💾 ဒေတာသိမ်းဆည်းမည်";
+    }
+
+    function generatePredictiveJobsFromHistory() {
+        if (globalDatabase.length === 0) { alert("⚠️ ဒေတာမှတ်တမ်းမရှိသေးပါ။"); return; }
+
+        let issueMap = {};
+        globalDatabase.forEach(r => {
+            let key = `Line ${r.mainLine}${r.branchLine} - ${r.issue}`;
+            if (!issueMap[key]) {
+                issueMap[key] = { totalMinutes: 0, count: 0, rawIssue: r.issue, line: `Line ${r.mainLine}${r.branchLine}` };
+            }
+            issueMap[key].totalMinutes += r.duration;
+            issueMap[key].count += 1;
+        });
+
+        let sortedIssues = Object.values(issueMap).sort((a, b) => b.totalMinutes - a.totalMinutes);
+        let topIssues = sortedIssues.slice(0, 3);
+        
+        const predictiveSection = document.getElementById('predictiveSection');
+        const listContainer = document.getElementById('predictiveJobsList');
+        listContainer.innerHTML = "";
+
+        topIssues.forEach((item, index) => {
+            let recommendation = "";
+            let issueText = item.rawIssue.toLowerCase();
+
+            if (issueText.includes("chain") || issueText.includes("ချိန်း")) {
+                recommendation = "သမိုင်းမှတ်တမ်းအရ ဤချိန်းကြိုးသည် မကြာခဏ ပြဿနာတက်တတ်ပါသည်။ Chain link များပွန်းပဲ့မှုကို စစ်ဆေးပြီး လိုအပ်ပါက အမဲဆီ/ချောဆီ (Lubrication) လောင်းရန်နှင့် Alignment ပြန်ညှိရန် ညွှန်ကြားပါသည်။";
+            } else if (issueText.includes("packer") || issueText.includes("ထုပ်")) {
+                recommendation = "Packer Sealing Jaw တွင် အပူချိန်မမှန်ခြင်း သို့မဟုတ် Cutter Blade သက်တမ်းကုန်နေခြင်း ဖြစ်နိုင်ပါသည်။ အပတ်စဉ် PM တွင် မဖြစ်မနေ Blade အသွား စစ်ဆေးလဲလှယ်ရန် လိုအပ်ပါသည်။";
+            } else if (issueText.includes("cv") || issueText.includes("conveyor") || issueText.includes("လည်")) {
+                recommendation = "Conveyor Belt Alignment စောင်းနေခြင်းနှင့် Roller Bearing များ ကြပ်ညှပ်နေခြင်းကို သမိုင်းမှတ်တမ်းအရ တွေ့ရှိရသဖြင့် Bearing များကို အသစ်လဲလှယ်ရန် အကြံပြုပါသည်။";
+            } else {
+                recommendation = "ဤစက်အစိတ်အပိုင်းအား လာမည့်အပတ်စဉ် အထူးကြိုတင်ကာکွယ်ရေး (PM Checklist) ထဲသို့ ထည့်သွင်းပြီး Bolt/Nut များနှင့် Sensor Connection များကို စစ်ဆေးကြပ်မတ်ပါ။";
+            }
+
+            listContainer.innerHTML += `
+                <div class="job-item">
+                    <b style="color:var(--danger)">🔥 History Target ${index + 1}:</b> <span class="badge badge-line">${item.line}</span> - <b>${item.rawIssue}</b> 
+                    (သမိုင်းမှတ်တမ်းတစ်လျှောက် စုစုပေါင်းရပ်တန့်မှု: <span style="color:red; font-weight:bold;">${item.totalMinutes} မိနစ်</span> | ဖြစ်ပွားမှု ${item.count} ကြိမ်ရှိခဲ့)
+                    <p style="margin: 6px 0 0 0; font-size:13px; color:#334155;"><b>💡 AI Predictive Plan:</b> ${recommendation}</p>
+                </div>`;
+        });
+
+        predictiveSection.style.display = 'block';
+        predictiveSection.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // 🔍 Advanced Filter for Table & KPI (Line, Shift, Date Range, Text Search)
+    function renderTableAndKPI() {
+        const lineFilter = document.getElementById('filterLine').value;
+        const shiftFilter = document.getElementById('filterShift').value;
+        const fromDateFilter = document.getElementById('filterFromDate').value;
+        const toDateFilter = document.getElementById('filterToDate').value;
+        const searchFilter = document.getElementById('filterSearch').value.toLowerCase();
+        
+        const tableBody = document.getElementById('tableBody');
+        tableBody.innerHTML = "";
+
+        let totalDtMin = 0; let totalWorkMin = 0; let uniqueDaysCount = new Set();
+        globalDatabase.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        globalDatabase.forEach(r => {
+            // ၁။ လိုင်း စစ်ထုတ်ချက်
+            const matchLine = (lineFilter === "All" || r.mainLine === lineFilter);
+            // ၂။ ဆိုင်း စစ်ထုတ်ချက်
+            const matchShift = (shiftFilter === "All" || r.shift === shiftFilter);
+            // ၃။ ရက်စွဲ Range စစ်ထုတ်ချက် (From / To)
+            const matchFromDate = (!fromDateFilter || new Date(r.date) >= new Date(fromDateFilter));
+            const matchToDate = (!toDateFilter || new Date(r.date) <= new Date(toDateFilter));
+            // ၄။ စာသား ရှာဖွေချက်
+            const matchSearch = (r.issue.toLowerCase().includes(searchFilter) || r.jobCode.includes(searchFilter));
+
+            if (matchLine && matchShift && matchFromDate && matchToDate && matchSearch) {
+                totalDtMin += r.duration;
+                const dayShiftLineKey = r.date + "_" + r.shift + "_" + r.mainLine;
+                if (!uniqueDaysCount.has(dayShiftLineKey)) { 
+                    uniqueDaysCount.add(dayShiftLineKey); 
+                    totalWorkMin += r.workingTime; 
+                }
+
+                tableBody.innerHTML += `<tr>
+                    <td>${r.date}</td>
+                    <td><span class="badge badge-shift">${r.shift}</span></td>
+                    <td>${r.productType}</td>
+                    <td><span class="badge badge-line">Line ${r.mainLine}</span></td>
+                    <td><span class="badge badge-branch">${r.branchLine}</span></td>
+                    <td>${r.issue}</td>
+                    <td><b style="color:var(--danger)">${r.duration}</b></td>
+                    <td><b>${r.workingTime}</b></td>
+                    <td><code>${r.jobCode}</code></td>
+                    <td>
+                        <button class="btn-edit" onclick="editRow('${r.id}')">Edit</button>
+                        <button class="btn-danger" onclick="deleteRow('${r.id}')">Delete</button>
+                    </td>
+                </tr>`;
+            }
+        });
+
+        if(totalWorkMin === 0) totalWorkMin = 480; 
+        const availability = (((totalWorkMin - totalDtMin) / totalWorkMin) * 100).toFixed(2);
+
+        document.getElementById('kpiTotalDt').innerText = totalDtMin + " Mins";
+        document.getElementById('kpiTotalWork').innerText = totalWorkMin + " Mins";
+        document.getElementById('kpiAvailability').innerText = (availability < 0 ? 0 : availability) + "%";
+        document.getElementById('kpiRows').innerText = tableBody.rows.length;
+
+        updatePerformanceGraph();
+    }
+
+    function updatePerformanceGraph() {
+        const ctx = document.getElementById('performanceChart').getContext('2d');
+        const graphFilter = document.getElementById('graphLineFilter').value;
+        
+        let dailyMap = {};
+        globalDatabase.forEach(r => {
+            if (graphFilter !== "All" && r.mainLine !== graphFilter) return;
+
+            if (!dailyMap[r.date]) { dailyMap[r.date] = { totalDt: 0, totalWork: 0 }; }
+            dailyMap[r.date].totalDt += r.duration;
+            dailyMap[r.date].totalWork += r.workingTime;
+        });
+
+        const labels = Object.keys(dailyMap).sort((a,b) => new Date(a) - new Date(b));
+        const dtRates = labels.map(date => {
+            const work = dailyMap[date].totalWork || 480;
+            return (dailyMap[date].totalDt / work).toFixed(4);
+        });
+        const targetLineData = labels.map(() => 0.02);
+
+        if (performanceChartInstance) performanceChartInstance.destroy();
+
+        performanceChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: graphFilter === "All" ? 'Combined Downtime Ratio' : `Line ${graphFilter} Downtime Ratio`, data: dtRates, borderColor: '#1e3a8a', backgroundColor: 'transparent', borderWidth: 2.5, tension: 0.1 },
+                    { label: 'Target Limit (2%)', data: targetLineData, borderColor: 'red', borderWidth: 2, pointRadius: 0, fill: false }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, suggestedMax: 0.08 } } }
+        });
+    }
+
+    function deleteRow(id) {
+        if(confirm("ဖျက်မှာ သေချာလား?")) {
+            globalDatabase = globalDatabase.filter(r => r.id !== id);
+            localStorage.setItem('packing_dt_db_v3', JSON.stringify(globalDatabase));
+            renderTableAndKPI();
+        }
+    }
+
+    function clearDatabase() {
+        if(confirm("ဒေတာအားလုံး ဖျက်ဆီးပစ်ရန် သေချာပါသလား?")) {
+            globalDatabase = []; localStorage.removeItem('packing_dt_db_v3');
+            document.getElementById('predictiveSection').style.display = 'none';
+            resetForm();
+            renderTableAndKPI();
+        }
+    }
+
+    function downloadCSV() {
+        if (globalDatabase.length === 0) return;
+        let csvContent = "\uFEFFDate,Shift,Working Time (Min),Product Type,Main Line,Branch Line,Issue,Duration (Min),Job Code\n";
+        globalDatabase.forEach(r => {
+            csvContent += `${r.date},${r.shift},${r.workingTime},"${r.productType.replace(/"/g, '""')}",Line ${r.mainLine},${r.branchLine},"${r.issue.replace(/"/g, '""')}",${r.duration},${r.jobCode}\n`;
+        });
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.setAttribute("download", `Master_OEE_Database.csv`);
+        link.click();
+    }
+</script>
+
+</body>
+</html>
